@@ -1,0 +1,45 @@
+@page
+@model IndexModel
+@{ ViewData["Title"] = "Accueil"; }
+
+<h1>Tableau de bord</h1>
+
+<section class="grid">
+    <div class="card">
+        <h3>Backend</h3>
+        @if (Model.BackendHealthy)
+        {
+            <p class="badge up">● En ligne (DB OK)</p>
+        }
+        else
+        {
+            <p class="badge down">● Hors ligne / DB KO</p>
+        }
+        @if (Model.Info is not null)
+        {
+            <ul class="kv">
+                <li><span>Application</span><b>@Model.Info.Name</b></li>
+                <li><span>Version</span><b>@Model.Info.Version</b></li>
+                <li><span>Environnement</span><b>@Model.Info.Environment</b></li>
+                <li><span>Conteneur</span><code>@Model.Info.Hostname</code></li>
+                <li><span>Hôte DB</span><code>@Model.Info.DbHost</code></li>
+            </ul>
+        }
+    </div>
+    <div class="card stat"><h3>Étudiants</h3><p>@Model.StudentCount</p></div>
+    <div class="card stat"><h3>Modules</h3><p>@Model.CourseCount</p></div>
+    <div class="card stat"><h3>Inscriptions</h3><p>@Model.EnrollmentCount</p></div>
+</section>
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert error">@Model.LoadError</div>
+}
+
+<section class="card">
+    <h3>Architecture</h3>
+<pre>
+ Navigateur ──► frontend (Razor Pages :8080) ──HTTP──► backend (API :8080) ──SQL──► db (PostgreSQL :5432)
+                 réseau frontend-net                     frontend-net + backend-net     réseau backend-net
+</pre>
+</section>

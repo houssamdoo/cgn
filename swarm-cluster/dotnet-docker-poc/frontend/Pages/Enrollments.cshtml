@@ -1,0 +1,41 @@
+@page
+@model EnrollmentsModel
+@{ ViewData["Title"] = "Inscriptions"; }
+
+<h1>Inscriptions</h1>
+
+<form method="post" class="card form-row">
+    <select asp-for="Input.StudentId" asp-items="Model.StudentOptions" required>
+        <option value="">-- Étudiant --</option>
+    </select>
+    <select asp-for="Input.CourseId" asp-items="Model.CourseOptions" required>
+        <option value="">-- Module --</option>
+    </select>
+    <input asp-for="Input.Grade" type="number" step="0.25" min="0" max="20" placeholder="Note /20 (optionnel)" />
+    <button type="submit">Inscrire</button>
+</form>
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert error">@Model.LoadError</div>
+}
+
+<table>
+    <thead><tr><th>Étudiant</th><th>Module</th><th>Note</th><th>Inscrit le (UTC)</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var e in Model.Enrollments)
+    {
+        <tr>
+            <td>@e.StudentName</td>
+            <td><code>@e.CourseCode</code> @e.CourseTitle</td>
+            <td>@(e.Grade?.ToString("0.00") ?? "—")</td>
+            <td>@e.EnrolledAt.ToString("dd/MM/yyyy HH:mm")</td>
+            <td>
+                <form method="post" asp-page-handler="Delete" asp-route-id="@e.Id">
+                    <button type="submit" class="danger">Désinscrire</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

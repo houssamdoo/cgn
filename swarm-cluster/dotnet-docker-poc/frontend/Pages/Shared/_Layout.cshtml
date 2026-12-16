@@ -1,0 +1,30 @@
+@inject IConfiguration Config
+@{
+    var appTitle = Config["APP_TITLE"] ?? "School Manager";
+}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - @appTitle</title>
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+    <header>
+        <div class="brand">🎓 @appTitle</div>
+        <nav>
+            <a asp-page="/Index">Accueil</a>
+            <a asp-page="/Students">Étudiants</a>
+            <a asp-page="/Courses">Modules</a>
+            <a asp-page="/Enrollments">Inscriptions</a>
+        </nav>
+    </header>
+    <main>
+        @if (TempData["Success"] is string ok) { <div class="alert success">@ok</div> }
+        @if (TempData["Error"] is string err)  { <div class="alert error">@err</div> }
+        @RenderBody()
+    </main>
+    <footer>POC .NET 10 · ASP.NET Core · PostgreSQL · Docker Compose — servi par le conteneur <code>@Environment.MachineName</code></footer>
+</body>
+</html>

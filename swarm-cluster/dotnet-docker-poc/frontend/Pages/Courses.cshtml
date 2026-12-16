@@ -1,0 +1,37 @@
+@page
+@model CoursesModel
+@{ ViewData["Title"] = "Modules"; }
+
+<h1>Modules</h1>
+
+<form method="post" class="card form-row">
+    <input asp-for="Input.Code" placeholder="Code (ex. K8S301)" maxlength="20" required />
+    <input asp-for="Input.Title" placeholder="Intitulé" required />
+    <input asp-for="Input.Credits" type="number" min="1" max="10" required />
+    <button type="submit">Ajouter</button>
+</form>
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert error">@Model.LoadError</div>
+}
+
+<table>
+    <thead><tr><th>Code</th><th>Intitulé</th><th>Crédits</th><th>Inscrits</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var c in Model.Courses)
+    {
+        <tr>
+            <td><code>@c.Code</code></td>
+            <td>@c.Title</td>
+            <td>@c.Credits</td>
+            <td>@c.EnrolledCount</td>
+            <td>
+                <form method="post" asp-page-handler="Delete" asp-route-id="@c.Id">
+                    <button type="submit" class="danger">Supprimer</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

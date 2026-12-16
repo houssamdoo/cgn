@@ -1,0 +1,37 @@
+@page
+@model StudentsModel
+@{ ViewData["Title"] = "Étudiants"; }
+
+<h1>Étudiants</h1>
+
+<form method="post" class="card form-row">
+    <input asp-for="Input.FirstName" placeholder="Prénom" required />
+    <input asp-for="Input.LastName" placeholder="Nom" required />
+    <input asp-for="Input.Email" type="email" placeholder="email@univ.dz" required />
+    <button type="submit">Ajouter</button>
+</form>
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert error">@Model.LoadError</div>
+}
+
+<table>
+    <thead><tr><th>#</th><th>Nom complet</th><th>Email</th><th>Créé le (UTC)</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var s in Model.Students)
+    {
+        <tr>
+            <td>@s.Id</td>
+            <td>@s.FirstName @s.LastName</td>
+            <td>@s.Email</td>
+            <td>@s.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+            <td>
+                <form method="post" asp-page-handler="Delete" asp-route-id="@s.Id">
+                    <button type="submit" class="danger">Supprimer</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
