@@ -1,0 +1,81 @@
+# =============================================================================
+#  Frontend: ASP.NET Core Razor Pages (stateless -> scale + rolling updates)
+#  Reached ONLY through the gateway (no published port), via the shared
+#  "apigateway_external-net" network.
+# =============================================================================
+services:
+  frontend:
+    image: ${REGISTRY:?}/school/frontend:${VERSION:?}
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    command: ["dotnet", "Frontend.dll"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"   # trust X-Forwarded-* from the gateway
+      APP_TITLE: ${APP_TITLE:-School Manager}
+      BACKEND_URL: http://backend:8080              # Swarm VIP: load-balanced over backend tasks
+      DRAIN_SECONDS: "5"
+    volumes:
+      # Shared ASP.NET Data Protection keys (on GlusterFS, one folder per stack).
+      # Without them, every replica has its own keys: a form rendered by replica A
+      # and posted to replica B fails the antiforgery check (HTTP 400).
+      - type: bind
+        source: /mnt/gluster/school/${STACK:?}/dataprotection-keys
+        target: /home/app/.aspnet/DataProtection-Keys
+    configs:
+      - source: entrypoint
+        target: /entrypoint.sh
+        mode: 0555
+    networks:
+      - frontend-net                  # reaches the backend
+      - edge                          # reached by the gateway
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 40s
+    deploy:
+      replicas: ${FRONTEND_REPLICAS:-1}
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+        monitor: 30s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        order: start-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      placement:
+        preferences:
+          - spread: node.hostname
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 96M
+      labels:
+        app.environment: ${STACK}
+        app.version: ${VERSION}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+configs:
+  entrypoint:
+    name: ${STACK}_entrypoint_${ENTRYPOINT_HASH:-manual}
+    file: ../common/entrypoint.sh
+
+networks:
+  frontend-net:
+    driver: overlay
+  edge:
+    external: true
+    name: apigateway_external-net     # created by the apigateway stack

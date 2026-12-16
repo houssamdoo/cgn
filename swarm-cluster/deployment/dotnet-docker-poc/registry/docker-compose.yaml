@@ -1,0 +1,39 @@
+# =============================================================================
+#  Private image registry for the cluster          stack name: registry
+#
+#  Every node pulls images from 127.0.0.1:5000. The port is published through
+#  the Swarm routing mesh (ingress), so "127.0.0.1:5000" reaches the registry
+#  from ANY node, whichever node runs it. Docker trusts 127.0.0.0/8 without TLS,
+#  so no "insecure-registries" setting is needed.
+#
+#  Images are stored on GlusterFS (/mnt/gluster/registry): if the node running
+#  the registry dies, Swarm restarts it on another node with the same images.
+# =============================================================================
+services:
+  registry:
+    image: registry:3
+    ports:
+      - target: 5000
+        published: 5000
+        protocol: tcp
+        mode: ingress
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes:
+      - type: bind
+        source: /mnt/gluster/registry
+        target: /var/lib/registry
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 256M
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

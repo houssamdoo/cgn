@@ -1,0 +1,3 @@
+# Generated per environment by manage.sh: never commit real secrets
+secrets/*
+!secrets/.gitkeep

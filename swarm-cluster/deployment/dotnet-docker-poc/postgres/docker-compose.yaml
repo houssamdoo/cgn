@@ -1,0 +1,82 @@
+# =============================================================================
+#  PostgreSQL (one per stack: dev_postgres, preprod_postgres, prod_postgres)
+#
+#  A database is STATEFUL: always ONE replica (never scale it).
+#
+#  Its data lives on GlusterFS (/mnt/gluster-db/postgres/<stack>), replicated on
+#  the 3 nodes. It is NOT pinned to a node: if its node goes down, Swarm starts
+#  it on another node, which already has the data. PostgreSQL replays its WAL
+#  and is back in a few seconds (the app shows "DB KO" meanwhile).
+#
+#  Lab trade-off: a database on a network filesystem is slower, and its safety
+#  relies on "one PostgreSQL at a time" (stop-first, 1 replica). In production,
+#  use PostgreSQL replication with automatic failover (Patroni...) or a managed DB.
+# =============================================================================
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?}
+      POSTGRES_USER: ${DB_USER:?}
+      POSTGRES_PASSWORD_FILE: /run/secrets/DB_PASSWORD   # official image reads *_FILE
+      PGDATA: /var/lib/postgresql/data/pgdata             # sub-folder: the mount root is not empty-safe
+      TZ: Africa/Algiers
+    secrets:
+      - source: db_password
+        target: DB_PASSWORD
+    configs:
+      # init.sql runs only on the FIRST start (empty volume)
+      - source: pg_init_sql
+        target: /docker-entrypoint-initdb.d/001_init.sql
+    volumes:
+      - type: bind
+        source: /mnt/gluster-db/postgres/${STACK:?}       # GlusterFS volume gvdb, on every node
+        target: /var/lib/postgresql/data
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    stop_grace_period: 60s            # let PostgreSQL checkpoint and shut down cleanly
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager        # any of the 3 nodes: no pinning
+      update_config:
+        order: stop-first             # NEVER two PostgreSQL on the same data directory
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+secrets:
+  db_password:
+    # Swarm secrets are immutable: the version is in the name, so rotating the
+    # password = new file content + DB_PASSWORD_VERSION+1 (see README).
+    name: ${STACK:?}_db_password_v${DB_PASSWORD_VERSION:-1}
+    file: ../secrets/${STACK}/db_password.txt
+
+configs:
+  pg_init_sql:
+    # Configs are immutable too: the name carries the hash of the file content,
+    # computed by manage.sh, so a changed file creates a new config.
+    name: ${STACK}_pg_init_${PG_INIT_HASH:-manual}
+    file: ./init/001_init.sql
+
+networks:
+  backend-net:
+    driver: overlay
+    internal: true                    # no route outside the cluster

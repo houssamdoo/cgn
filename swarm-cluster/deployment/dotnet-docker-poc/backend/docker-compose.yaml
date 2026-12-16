@@ -1,0 +1,88 @@
+# =============================================================================
+#  Backend: ASP.NET Core API (stateless -> can scale and roll with no downtime)
+# =============================================================================
+services:
+  backend:
+    image: ${REGISTRY:?}/school/backend:${VERSION:?}
+    # Wrapper: secrets -> env vars + graceful drain on SIGTERM (common/entrypoint.sh)
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    command: ["dotnet", "Backend.dll"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      APP_NAME: School API
+      APP_VERSION: ${VERSION}
+      ENABLE_API_DOCS: "${ENABLE_API_DOCS:-false}"
+      DB_HOST: postgres               # service name, resolved inside this stack only
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:?}
+      DB_USER: ${DB_USER:?}
+      # DB_PASSWORD comes from the secret below, never from here
+      DRAIN_SECONDS: "5"
+    secrets:
+      - source: db_password
+        target: DB_PASSWORD           # exported as $DB_PASSWORD by entrypoint.sh
+    configs:
+      - source: entrypoint
+        target: /entrypoint.sh
+        mode: 0555
+    networks:
+      - frontend-net                  # reachable by the frontend
+      - backend-net                   # reaches PostgreSQL
+    healthcheck:
+      # The .NET runtime image has no curl/wget: bash's /dev/tcp does the HTTP call.
+      # /health also checks the database, so a task is "healthy" only when it can serve.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s               # first start: DB may still be initializing
+    stop_grace_period: 40s            # > DRAIN_SECONDS + time to finish in-flight requests
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-1}
+      update_config:
+        parallelism: 1                # one task at a time
+        delay: 10s                    # pause between tasks
+        order: start-first            # new task healthy BEFORE the old one stops
+        failure_action: rollback      # unhealthy new version -> automatic rollback
+        monitor: 30s                  # watch each new task 30 s for failures
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        order: start-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      placement:
+        preferences:
+          - spread: node.hostname     # spread replicas across nodes
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+        reservations:
+          cpus: "0.10"
+          memory: 128M
+      labels:
+        app.environment: ${STACK}
+        app.version: ${VERSION}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+secrets:
+  db_password:
+    name: ${STACK:?}_db_password_v${DB_PASSWORD_VERSION:-1}
+    file: ../secrets/${STACK}/db_password.txt
+
+configs:
+  entrypoint:
+    name: ${STACK}_entrypoint_${ENTRYPOINT_HASH:-manual}
+    file: ../common/entrypoint.sh
+
+networks:
+  frontend-net:
+    driver: overlay
+  backend-net:
+    driver: overlay
+    internal: true
